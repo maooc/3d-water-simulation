@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D水流模拟</title>
+  <link rel="stylesheet" href="/src/main.css">
+</head>
+<body>
+  <div id="game-ui">
+    <div id="water-info">
+      <h3>水流模拟参数</h3>
+      <p>粒子数量: <span id="particle-count">0</span></p>
+      <p>水流速度: <span id="flow-speed">1.0</span> m/s</p>
+      <p>粘度系数: <span id="viscosity">0.1</span></p>
+      <p>水温: <span id="temperature">20</span>°C</p>
+    </div>
+    <div id="controls">
+      <label>
+        水流速度:
+        <input type="range" id="speed-slider" min="0.1" max="5" step="0.1" value="1">
+      </label>
+      <label>
+        粘度:
+        <input type="range" id="viscosity-slider" min="0.01" max="0.5" step="0.01" value="0.1">
+      </label>
+      <label>
+        粒子数量:
+        <input type="range" id="particle-slider" min="100" max="5000" step="100" value="2000">
+      </label>
+    </div>
+    <div id="controls-hint">
+      <p>鼠标左键：添加水源</p>
+      <p>鼠标右键：添加障碍物</p>
+      <p>滚轮：调整视角距离</p>
+    </div>
+  </div>
+  <div id="container"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
