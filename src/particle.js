@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 export class WaterParticle {
   constructor(position, mesh) {
     this.position = position.clone();
@@ -17,12 +19,14 @@ export function updateParticle(particle, deltaTime) {
 export function applyForces(particle, allParticles, index, gravity, viscosity, deltaTime) {
   particle.velocity.y += gravity.y * deltaTime;
 
-  const damping = 1 - viscosity * deltaTime * 10;
-  particle.velocity.multiplyScalar(damping);
+  const damping = 1 - viscosity * deltaTime * 5;
+  particle.velocity.multiplyScalar(Math.max(0.1, damping));
 
   const restDensity = 1.0;
-  const gasConstant = 0.5;
-  const viscosityConstant = 0.1;
+  const gasConstant = 0.3;
+  const viscosityConstant = 0.05;
+  const kernelRadius = 0.8;
+  const minDistance = 0.05;
 
   let density = 0;
   for (let j = 0; j < allParticles.length; j++) {
@@ -33,13 +37,14 @@ export function applyForces(particle, allParticles, index, gravity, viscosity, d
     const dz = allParticles[j].position.z - particle.position.z;
     const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
-    if (distance < 1.0) {
-      const influence = 1.0 - distance;
+    if (distance < kernelRadius && distance > minDistance) {
+      const influence = 1.0 - distance / kernelRadius;
       density += influence * influence;
     }
   }
 
-  particle.density = density + 0.001;
+  particle.density = Math.max(density, restDensity);
+  particle.pressure = gasConstant * (particle.density - restDensity);
 
   const pressureForce = new THREE.Vector3(0, 0, 0);
   for (let j = 0; j < allParticles.length; j++) {
@@ -50,22 +55,22 @@ export function applyForces(particle, allParticles, index, gravity, viscosity, d
     const dz = allParticles[j].position.z - particle.position.z;
     const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
-    if (distance < 1.0 && distance > 0.001) {
-      const pressure = (particle.pressure + allParticles[j].pressure) / 2;
-      const pressureMagnitude = pressure * (1.0 - distance) / distance;
-      const fx = -dx * pressureMagnitude;
-      const fy = -dy * pressureMagnitude;
-      const fz = -dz * pressureMagnitude;
+    if (distance < kernelRadius && distance > minDistance) {
+      const neighborPressure = gasConstant * (allParticles[j].density - restDensity);
+      const avgPressure = (particle.pressure + neighborPressure) / 2;
+      const influence = 1.0 - distance / kernelRadius;
+      const pressureMagnitude = avgPressure * influence * influence / Math.max(distance, 0.1);
 
-      pressureForce.x += fx;
-      pressureForce.y += fy;
-      pressureForce.z += fz;
+      pressureForce.x -= dx * pressureMagnitude;
+      pressureForce.y -= dy * pressureMagnitude;
+      pressureForce.z -= dz * pressureMagnitude;
     }
   }
 
-  particle.velocity.x += pressureForce.x * deltaTime * 0.1;
-  particle.velocity.y += pressureForce.y * deltaTime * 0.1;
-  particle.velocity.z += pressureForce.z * deltaTime * 0.1;
+  const pressureScale = 0.05;
+  particle.velocity.x += pressureForce.x * deltaTime * pressureScale;
+  particle.velocity.y += pressureForce.y * deltaTime * pressureScale;
+  particle.velocity.z += pressureForce.z * deltaTime * pressureScale;
 
   const viscosityForce = new THREE.Vector3(0, 0, 0);
   for (let j = 0; j < allParticles.length; j++) {
@@ -76,8 +81,9 @@ export function applyForces(particle, allParticles, index, gravity, viscosity, d
     const dz = allParticles[j].position.z - particle.position.z;
     const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
-    if (distance < 1.0 && distance > 0.001) {
-      const viscosityMagnitude = viscosityConstant * (1.0 - distance) / distance;
+    if (distance < kernelRadius && distance > minDistance) {
+      const influence = 1.0 - distance / kernelRadius;
+      const viscosityMagnitude = viscosityConstant * influence * influence;
       viscosityForce.x += (allParticles[j].velocity.x - particle.velocity.x) * viscosityMagnitude;
       viscosityForce.y += (allParticles[j].velocity.y - particle.velocity.y) * viscosityMagnitude;
       viscosityForce.z += (allParticles[j].velocity.z - particle.velocity.z) * viscosityMagnitude;
@@ -87,6 +93,11 @@ export function applyForces(particle, allParticles, index, gravity, viscosity, d
   particle.velocity.x += viscosityForce.x * deltaTime;
   particle.velocity.y += viscosityForce.y * deltaTime;
   particle.velocity.z += viscosityForce.z * deltaTime;
+
+  const maxVelocity = 20.0;
+  if (particle.velocity.length() > maxVelocity) {
+    particle.velocity.normalize().multiplyScalar(maxVelocity);
+  }
 }
 
 export function checkBoundaryCollision(particle, boundarySize) {
