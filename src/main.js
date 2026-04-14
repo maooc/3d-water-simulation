@@ -2,13 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createTerrain, createObstacles, createWaterBasin } from './terrain.js';
 import { WaterParticle, updateParticle, applyForces, checkBoundaryCollision } from './particle.js';
-import { createWaterSource, updateWaterSources } from './source.js';
+import { createWaterSource, updateWaterSources, addWaterSource, getWaterSources } from './source.js';
 
 let scene, camera, renderer, controls;
 let particles = [];
 let terrain;
 let obstacles = [];
-let waterSources = [];
 let clock = new THREE.Clock();
 
 let flowSpeed = 1.0;
@@ -69,19 +68,18 @@ function init() {
 }
 
 function setupWaterSources() {
-  const source1 = createWaterSource(new THREE.Vector3(-10, 8, 0), 0x00bfff, 50);
-  waterSources.push(source1);
+  const source1 = createWaterSource(new THREE.Vector3(-10, 8, 0), 0x00bfff, 50, new THREE.Vector3(0, -1, 0));
+  addWaterSource(source1);
   scene.add(source1.mesh);
 
-  const source2 = createWaterSource(new THREE.Vector3(5, 6, -8), 0x00bfff, 30);
-  waterSources.push(source2);
+  const source2 = createWaterSource(new THREE.Vector3(5, 6, -8), 0x00bfff, 30, new THREE.Vector3(0, -1, 0));
+  addWaterSource(source2);
   scene.add(source2.mesh);
 }
 
-function createParticle(position) {
+function createParticle(position, initialVelocity = null) {
   if (particles.length >= maxParticles) {
-    const oldestParticle = particles.shift();
-    scene.remove(oldestParticle.mesh);
+    return null;
   }
 
   const geometry = new THREE.SphereGeometry(PARTICLE_RADIUS, 8, 8);
@@ -99,11 +97,16 @@ function createParticle(position) {
   mesh.receiveShadow = true;
 
   const particle = new WaterParticle(position.clone(), mesh);
-  particle.velocity = new THREE.Vector3(
-    (Math.random() - 0.5) * 0.5,
-    0,
-    (Math.random() - 0.5) * 0.5
-  );
+  
+  if (initialVelocity) {
+    particle.velocity.copy(initialVelocity);
+  } else {
+    particle.velocity = new THREE.Vector3(
+      (Math.random() - 0.5) * 0.5,
+      0,
+      (Math.random() - 0.5) * 0.5
+    );
+  }
   particle.density = 1.0;
   particle.pressure = 0;
   particle.viscosity = viscosity;
@@ -116,11 +119,17 @@ function createParticle(position) {
 
 function updateParticles(deltaTime) {
   const scaledDelta = deltaTime * flowSpeed;
+  const maxSpeed = 20.0;
 
-  for (let i = 0; i < particles.length; i++) {
+  for (let i = particles.length - 1; i >= 0; i--) {
     const particle = particles[i];
 
     applyForces(particle, particles, i, gravity, viscosity, scaledDelta);
+
+    const speed = particle.velocity.length();
+    if (speed > maxSpeed) {
+      particle.velocity.multiplyScalar(maxSpeed / speed);
+    }
 
     particle.position.add(particle.velocity.clone().multiplyScalar(scaledDelta));
 
@@ -130,16 +139,23 @@ function updateParticles(deltaTime) {
       checkObstacleCollision(particle, obstacle);
     }
 
-    for (let j = i + 1; j < particles.length; j++) {
-      checkParticleCollision(particle, particles[j]);
+    if (particle.position.y < -5 || 
+        particle.position.y > 50 ||
+        Math.abs(particle.position.x) > BOUNDARY_SIZE ||
+        Math.abs(particle.position.z) > BOUNDARY_SIZE) {
+      scene.remove(particle.mesh);
+      particle.mesh.geometry.dispose();
+      particle.mesh.material.dispose();
+      particles.splice(i, 1);
+      continue;
     }
 
     particle.mesh.position.copy(particle.position);
+  }
 
-    if (particle.position.y < -5) {
-      scene.remove(particle.mesh);
-      particles.splice(i, 1);
-      i--;
+  for (let i = 0; i < particles.length; i++) {
+    for (let j = i + 1; j < particles.length; j++) {
+      checkParticleCollision(particles[i], particles[j]);
     }
   }
 
@@ -192,9 +208,9 @@ function checkParticleCollision(p1, p2) {
   const dz = p2.position.z - p1.position.z;
   const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
-  const minDistance = PARTICLE_RADIUS * 2;
+  const minDistance = PARTICLE_RADIUS * 2.2;
 
-  if (distance < minDistance && distance > 0) {
+  if (distance < minDistance && distance > 0.001) {
     const nx = dx / distance;
     const ny = dy / distance;
     const nz = dz / distance;
@@ -215,7 +231,7 @@ function checkParticleCollision(p1, p2) {
     const dvn = dvx * nx + dvy * ny + dvz * nz;
 
     if (dvn > 0) {
-      const restitution = 0.5;
+      const restitution = 0.3;
       const j = dvn * restitution;
 
       p1.velocity.x -= j * nx;
@@ -226,13 +242,19 @@ function checkParticleCollision(p1, p2) {
       p2.velocity.y += j * ny;
       p2.velocity.z += j * nz;
     }
+
+    const separationForce = overlap * 2.0;
+    p1.velocity.x -= nx * separationForce * 0.1;
+    p1.velocity.y -= ny * separationForce * 0.1;
+    p1.velocity.z -= nz * separationForce * 0.1;
+    p2.velocity.x += nx * separationForce * 0.1;
+    p2.velocity.y += ny * separationForce * 0.1;
+    p2.velocity.z += nz * separationForce * 0.1;
   }
 }
 
-function updateWaterSources(deltaTime) {
-  for (const source of waterSources) {
-    source.update(deltaTime, createParticle.bind(this));
-  }
+function updateWaterSourcesInScene(deltaTime) {
+  updateWaterSources(deltaTime, createParticle.bind(this), maxParticles, () => particles.length);
 }
 
 function setupEventListeners() {
@@ -256,8 +278,15 @@ function onMouseDown(event) {
 
     if (intersectPoint) {
       const height = 10 + Math.random() * 5;
-      const newSource = createWaterSource(intersectPoint.clone().setY(height), 0x00bfff, 40);
-      waterSources.push(newSource);
+      const sourcePosition = intersectPoint.clone().setY(height);
+      
+      const direction = new THREE.Vector3(0, -1, 0);
+      direction.x = (intersectPoint.x - sourcePosition.x) * 0.3;
+      direction.z = (intersectPoint.z - sourcePosition.z) * 0.3;
+      direction.normalize();
+      
+      const newSource = createWaterSource(sourcePosition, 0x00bfff, 40, direction);
+      addWaterSource(newSource);
       scene.add(newSource.mesh);
     }
   }
@@ -292,7 +321,7 @@ function animate() {
 
   const deltaTime = Math.min(clock.getDelta(), 0.05);
 
-  updateWaterSources(deltaTime);
+  updateWaterSourcesInScene(deltaTime);
   updateParticles(deltaTime);
   updateWaterSourcesUI();
 

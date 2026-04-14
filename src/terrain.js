@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 export function createTerrain(scene) {
   const terrainGroup = new THREE.Group();
 
