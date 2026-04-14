@@ -1,4 +1,16 @@
-export function createWaterSource(position, color, flowRate) {
+import * as THREE from 'three';
+
+let waterSources = [];
+
+export function getWaterSources() {
+  return waterSources;
+}
+
+export function setWaterSources(sources) {
+  waterSources = sources;
+}
+
+export function createWaterSource(position, color, flowRate, direction = null) {
   const sourceGroup = new THREE.Group();
 
   const pipeGeometry = new THREE.CylinderGeometry(0.3, 0.3, 1, 16);
@@ -28,6 +40,8 @@ export function createWaterSource(position, color, flowRate) {
 
   sourceGroup.position.copy(position);
 
+  const defaultDirection = new THREE.Vector3(0, -1, 0);
+
   return {
     mesh: sourceGroup,
     position: position.clone(),
@@ -35,12 +49,16 @@ export function createWaterSource(position, color, flowRate) {
     color: color,
     accumulator: 0,
     spawnInterval: 1 / flowRate,
-    lastSpawnTime: 0
+    lastSpawnTime: 0,
+    direction: direction ? direction.clone().normalize() : defaultDirection,
+    active: true
   };
 }
 
 export function updateWaterSources(deltaTime, createParticleCallback) {
   for (const source of waterSources) {
+    if (!source.active) continue;
+
     source.accumulator += deltaTime;
 
     const spawnInterval = 1 / source.flowRate;
@@ -50,8 +68,12 @@ export function updateWaterSources(deltaTime, createParticleCallback) {
       spawnPosition.x += (Math.random() - 0.5) * 0.3;
       spawnPosition.z += (Math.random() - 0.5) * 0.3;
 
+      const velocity = source.direction.clone().multiplyScalar(2.0);
+      velocity.x += (Math.random() - 0.5) * 0.3;
+      velocity.z += (Math.random() - 0.5) * 0.3;
+
       if (createParticleCallback) {
-        createParticleCallback(spawnPosition);
+        createParticleCallback(spawnPosition, velocity);
       }
 
       source.accumulator -= spawnInterval;
@@ -107,5 +129,18 @@ export function setSourceFlowRate(source, newFlowRate) {
 
 export function toggleSource(source) {
   source.active = !source.active;
-  source.mesh.children[1].material.emissiveIntensity = source.active ? 0.3 : 0;
+  if (source.mesh && source.mesh.children[1]) {
+    source.mesh.children[1].material.emissiveIntensity = source.active ? 0.3 : 0;
+  }
+}
+
+export function addWaterSource(source) {
+  waterSources.push(source);
+}
+
+export function removeWaterSource(source) {
+  const index = waterSources.indexOf(source);
+  if (index > -1) {
+    waterSources.splice(index, 1);
+  }
 }
