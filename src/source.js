@@ -1,4 +1,8 @@
-export function createWaterSource(position, color, flowRate) {
+import * as THREE from 'three';
+
+let waterSources = [];
+
+export function createWaterSource(position, color, flowRate, direction = null) {
   const sourceGroup = new THREE.Group();
 
   const pipeGeometry = new THREE.CylinderGeometry(0.3, 0.3, 1, 16);
@@ -28,6 +32,8 @@ export function createWaterSource(position, color, flowRate) {
 
   sourceGroup.position.copy(position);
 
+  const sourceDirection = direction ? direction.clone().normalize() : new THREE.Vector3(0, -1, 0);
+
   return {
     mesh: sourceGroup,
     position: position.clone(),
@@ -35,28 +41,48 @@ export function createWaterSource(position, color, flowRate) {
     color: color,
     accumulator: 0,
     spawnInterval: 1 / flowRate,
-    lastSpawnTime: 0
+    lastSpawnTime: 0,
+    direction: sourceDirection,
+    active: true
   };
 }
 
-export function updateWaterSources(deltaTime, createParticleCallback) {
+export function updateWaterSources(deltaTime, createParticleCallback, maxParticles, currentParticleCount) {
   for (const source of waterSources) {
+    if (!source.active) continue;
+
     source.accumulator += deltaTime;
 
     const spawnInterval = 1 / source.flowRate;
 
     while (source.accumulator >= spawnInterval) {
+      if (currentParticleCount && maxParticles && currentParticleCount() >= maxParticles) {
+        break;
+      }
+
       const spawnPosition = source.position.clone();
       spawnPosition.x += (Math.random() - 0.5) * 0.3;
       spawnPosition.z += (Math.random() - 0.5) * 0.3;
 
+      const initialVelocity = source.direction.clone().multiplyScalar(3 + Math.random() * 2);
+      initialVelocity.x += (Math.random() - 0.5) * 0.5;
+      initialVelocity.z += (Math.random() - 0.5) * 0.5;
+
       if (createParticleCallback) {
-        createParticleCallback(spawnPosition);
+        createParticleCallback(spawnPosition, initialVelocity);
       }
 
       source.accumulator -= spawnInterval;
     }
   }
+}
+
+export function addWaterSource(source) {
+  waterSources.push(source);
+}
+
+export function getWaterSources() {
+  return waterSources;
 }
 
 export function createDroplet(position, velocity, color) {
