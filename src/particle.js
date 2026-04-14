@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 export class WaterParticle {
   constructor(position, mesh) {
     this.position = position.clone();
@@ -20,8 +22,8 @@ export function applyForces(particle, allParticles, index, gravity, viscosity, d
   const damping = 1 - viscosity * deltaTime * 10;
   particle.velocity.multiplyScalar(damping);
 
-  const restDensity = 1.0;
-  const gasConstant = 0.5;
+  const restDensity = 4.0;
+  const gasConstant = 2.0;
   const viscosityConstant = 0.1;
 
   let density = 0;
@@ -40,6 +42,7 @@ export function applyForces(particle, allParticles, index, gravity, viscosity, d
   }
 
   particle.density = density + 0.001;
+  particle.pressure = gasConstant * (particle.density - restDensity);
 
   const pressureForce = new THREE.Vector3(0, 0, 0);
   for (let j = 0; j < allParticles.length; j++) {
@@ -53,9 +56,9 @@ export function applyForces(particle, allParticles, index, gravity, viscosity, d
     if (distance < 1.0 && distance > 0.001) {
       const pressure = (particle.pressure + allParticles[j].pressure) / 2;
       const pressureMagnitude = pressure * (1.0 - distance) / distance;
-      const fx = -dx * pressureMagnitude;
-      const fy = -dy * pressureMagnitude;
-      const fz = -dz * pressureMagnitude;
+      const fx = -dx * pressureMagnitude / particle.density;
+      const fy = -dy * pressureMagnitude / particle.density;
+      const fz = -dz * pressureMagnitude / particle.density;
 
       pressureForce.x += fx;
       pressureForce.y += fy;
@@ -63,9 +66,9 @@ export function applyForces(particle, allParticles, index, gravity, viscosity, d
     }
   }
 
-  particle.velocity.x += pressureForce.x * deltaTime * 0.1;
-  particle.velocity.y += pressureForce.y * deltaTime * 0.1;
-  particle.velocity.z += pressureForce.z * deltaTime * 0.1;
+  particle.velocity.x += pressureForce.x * deltaTime * 0.5;
+  particle.velocity.y += pressureForce.y * deltaTime * 0.5;
+  particle.velocity.z += pressureForce.z * deltaTime * 0.5;
 
   const viscosityForce = new THREE.Vector3(0, 0, 0);
   for (let j = 0; j < allParticles.length; j++) {
