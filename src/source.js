@@ -1,4 +1,6 @@
-export function createWaterSource(position, color, flowRate) {
+import * as THREE from 'three';
+
+export function createWaterSource(position, color, flowRate, direction = new THREE.Vector3(0, -1, 0)) {
   const sourceGroup = new THREE.Group();
 
   const pipeGeometry = new THREE.CylinderGeometry(0.3, 0.3, 1, 16);
@@ -28,34 +30,40 @@ export function createWaterSource(position, color, flowRate) {
 
   sourceGroup.position.copy(position);
 
+  const normalizedDirection = direction.clone().normalize();
+
   return {
     mesh: sourceGroup,
     position: position.clone(),
     flowRate: flowRate,
     color: color,
+    direction: normalizedDirection,
     accumulator: 0,
     spawnInterval: 1 / flowRate,
     lastSpawnTime: 0
   };
 }
 
-export function updateWaterSources(deltaTime, createParticleCallback) {
-  for (const source of waterSources) {
-    source.accumulator += deltaTime;
+export function updateWaterSource(source, deltaTime, createParticleCallback) {
+  source.accumulator += deltaTime;
 
-    const spawnInterval = 1 / source.flowRate;
+  const spawnInterval = 1 / source.flowRate;
 
-    while (source.accumulator >= spawnInterval) {
-      const spawnPosition = source.position.clone();
-      spawnPosition.x += (Math.random() - 0.5) * 0.3;
-      spawnPosition.z += (Math.random() - 0.5) * 0.3;
+  while (source.accumulator >= spawnInterval) {
+    const spawnPosition = source.position.clone();
+    spawnPosition.x += (Math.random() - 0.5) * 0.3;
+    spawnPosition.z += (Math.random() - 0.5) * 0.3;
 
-      if (createParticleCallback) {
-        createParticleCallback(spawnPosition);
-      }
+    const speed = 3.0 + Math.random() * 2.0;
+    const initialVelocity = source.direction.clone().multiplyScalar(speed);
+    initialVelocity.x += (Math.random() - 0.5) * 0.5;
+    initialVelocity.z += (Math.random() - 0.5) * 0.5;
 
-      source.accumulator -= spawnInterval;
+    if (createParticleCallback) {
+      createParticleCallback(spawnPosition, initialVelocity);
     }
+
+    source.accumulator -= spawnInterval;
   }
 }
 
