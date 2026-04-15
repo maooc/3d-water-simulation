@@ -1,4 +1,4 @@
-export function createWaterSource(position, color, flowRate) {
+export function createWaterSource(position, color, flowRate, direction = null) {
   const sourceGroup = new THREE.Group();
 
   const pipeGeometry = new THREE.CylinderGeometry(0.3, 0.3, 1, 16);
@@ -28,6 +28,8 @@ export function createWaterSource(position, color, flowRate) {
 
   sourceGroup.position.copy(position);
 
+  const spawnDirection = direction || new THREE.Vector3(0, -1, 0).normalize();
+
   return {
     mesh: sourceGroup,
     position: position.clone(),
@@ -35,12 +37,13 @@ export function createWaterSource(position, color, flowRate) {
     color: color,
     accumulator: 0,
     spawnInterval: 1 / flowRate,
-    lastSpawnTime: 0
+    lastSpawnTime: 0,
+    direction: spawnDirection
   };
 }
 
-export function updateWaterSources(deltaTime, createParticleCallback) {
-  for (const source of waterSources) {
+export function updateWaterSources(sources, deltaTime, createParticleCallback) {
+  for (const source of sources) {
     source.accumulator += deltaTime;
 
     const spawnInterval = 1 / source.flowRate;
@@ -51,7 +54,7 @@ export function updateWaterSources(deltaTime, createParticleCallback) {
       spawnPosition.z += (Math.random() - 0.5) * 0.3;
 
       if (createParticleCallback) {
-        createParticleCallback(spawnPosition);
+        createParticleCallback(spawnPosition, source.direction);
       }
 
       source.accumulator -= spawnInterval;
