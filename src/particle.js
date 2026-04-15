@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 export class WaterParticle {
   constructor(position, mesh) {
     this.position = position.clone();
@@ -17,12 +19,13 @@ export function updateParticle(particle, deltaTime) {
 export function applyForces(particle, allParticles, index, gravity, viscosity, deltaTime) {
   particle.velocity.y += gravity.y * deltaTime;
 
-  const damping = 1 - viscosity * deltaTime * 10;
+  const damping = 1 - viscosity * deltaTime * 2;
   particle.velocity.multiplyScalar(damping);
 
-  const restDensity = 1.0;
-  const gasConstant = 0.5;
-  const viscosityConstant = 0.1;
+  const restDensity = 5.0;
+  const gasConstant = 2.0;
+  const kernelRadius = 0.8;
+  const viscosityConstant = 0.05;
 
   let density = 0;
   for (let j = 0; j < allParticles.length; j++) {
@@ -33,13 +36,14 @@ export function applyForces(particle, allParticles, index, gravity, viscosity, d
     const dz = allParticles[j].position.z - particle.position.z;
     const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
-    if (distance < 1.0) {
-      const influence = 1.0 - distance;
+    if (distance < kernelRadius) {
+      const influence = 1.0 - distance / kernelRadius;
       density += influence * influence;
     }
   }
 
-  particle.density = density + 0.001;
+  particle.density = Math.max(density, restDensity * 0.5);
+  particle.pressure = gasConstant * (particle.density - restDensity);
 
   const pressureForce = new THREE.Vector3(0, 0, 0);
   for (let j = 0; j < allParticles.length; j++) {
@@ -50,12 +54,15 @@ export function applyForces(particle, allParticles, index, gravity, viscosity, d
     const dz = allParticles[j].position.z - particle.position.z;
     const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
-    if (distance < 1.0 && distance > 0.001) {
-      const pressure = (particle.pressure + allParticles[j].pressure) / 2;
-      const pressureMagnitude = pressure * (1.0 - distance) / distance;
-      const fx = -dx * pressureMagnitude;
-      const fy = -dy * pressureMagnitude;
-      const fz = -dz * pressureMagnitude;
+    if (distance < kernelRadius && distance > 0.001) {
+      const neighborPressure = gasConstant * (allParticles[j].density - restDensity);
+      const pressure = (particle.pressure + neighborPressure) / 2;
+      const influence = 1.0 - distance / kernelRadius;
+      const pressureMagnitude = pressure * influence * influence / particle.density;
+      
+      const fx = -(dx / distance) * pressureMagnitude * 0.5;
+      const fy = -(dy / distance) * pressureMagnitude * 0.5;
+      const fz = -(dz / distance) * pressureMagnitude * 0.5;
 
       pressureForce.x += fx;
       pressureForce.y += fy;
@@ -63,9 +70,9 @@ export function applyForces(particle, allParticles, index, gravity, viscosity, d
     }
   }
 
-  particle.velocity.x += pressureForce.x * deltaTime * 0.1;
-  particle.velocity.y += pressureForce.y * deltaTime * 0.1;
-  particle.velocity.z += pressureForce.z * deltaTime * 0.1;
+  particle.velocity.x += pressureForce.x * deltaTime;
+  particle.velocity.y += pressureForce.y * deltaTime;
+  particle.velocity.z += pressureForce.z * deltaTime;
 
   const viscosityForce = new THREE.Vector3(0, 0, 0);
   for (let j = 0; j < allParticles.length; j++) {
@@ -76,8 +83,9 @@ export function applyForces(particle, allParticles, index, gravity, viscosity, d
     const dz = allParticles[j].position.z - particle.position.z;
     const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
-    if (distance < 1.0 && distance > 0.001) {
-      const viscosityMagnitude = viscosityConstant * (1.0 - distance) / distance;
+    if (distance < kernelRadius && distance > 0.001) {
+      const influence = 1.0 - distance / kernelRadius;
+      const viscosityMagnitude = viscosityConstant * influence * influence;
       viscosityForce.x += (allParticles[j].velocity.x - particle.velocity.x) * viscosityMagnitude;
       viscosityForce.y += (allParticles[j].velocity.y - particle.velocity.y) * viscosityMagnitude;
       viscosityForce.z += (allParticles[j].velocity.z - particle.velocity.z) * viscosityMagnitude;

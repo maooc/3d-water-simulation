@@ -1,4 +1,6 @@
-export function createWaterSource(position, color, flowRate) {
+import * as THREE from 'three';
+
+export function createWaterSource(position, color, flowRate, direction = null) {
   const sourceGroup = new THREE.Group();
 
   const pipeGeometry = new THREE.CylinderGeometry(0.3, 0.3, 1, 16);
@@ -28,36 +30,47 @@ export function createWaterSource(position, color, flowRate) {
 
   sourceGroup.position.copy(position);
 
-  return {
+  const defaultDirection = new THREE.Vector3(0, -1, 0);
+  const jetDirection = direction ? direction.clone().normalize() : defaultDirection;
+
+  const source = {
     mesh: sourceGroup,
     position: position.clone(),
     flowRate: flowRate,
     color: color,
     accumulator: 0,
     spawnInterval: 1 / flowRate,
-    lastSpawnTime: 0
-  };
-}
+    lastSpawnTime: 0,
+    direction: jetDirection,
+    active: true,
+    update: function(deltaTime, createParticleCallback) {
+      if (!this.active) return;
+      
+      this.accumulator += deltaTime;
+      const spawnInterval = 1 / this.flowRate;
 
-export function updateWaterSources(deltaTime, createParticleCallback) {
-  for (const source of waterSources) {
-    source.accumulator += deltaTime;
+      while (this.accumulator >= spawnInterval) {
+        const spawnPosition = this.position.clone();
+        spawnPosition.x += (Math.random() - 0.5) * 0.2;
+        spawnPosition.z += (Math.random() - 0.5) * 0.2;
 
-    const spawnInterval = 1 / source.flowRate;
+        const velocity = this.direction.clone().multiplyScalar(3.0);
+        velocity.x += (Math.random() - 0.5) * 0.5;
+        velocity.z += (Math.random() - 0.5) * 0.5;
 
-    while (source.accumulator >= spawnInterval) {
-      const spawnPosition = source.position.clone();
-      spawnPosition.x += (Math.random() - 0.5) * 0.3;
-      spawnPosition.z += (Math.random() - 0.5) * 0.3;
+        if (createParticleCallback) {
+          createParticleCallback(spawnPosition, velocity);
+        }
 
-      if (createParticleCallback) {
-        createParticleCallback(spawnPosition);
+        this.accumulator -= spawnInterval;
       }
-
-      source.accumulator -= spawnInterval;
     }
-  }
+  };
+
+  return source;
 }
+
+
 
 export function createDroplet(position, velocity, color) {
   const geometry = new THREE.SphereGeometry(0.1, 8, 8);
